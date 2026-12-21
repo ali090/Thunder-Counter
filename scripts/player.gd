@@ -3,7 +3,7 @@ class_name Player
 
 signal ball_kicked(power_ratio: float)
 
-const SPEED := 430.0
+const SPEED := 480.0
 const ACCEL := 3200.0
 const GRAVITY := 2100.0
 const JUMP_VELOCITY := -860.0

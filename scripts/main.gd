@@ -1,13 +1,17 @@
 extends Node2D
 
 const FLOOR_Y := 640.0
-const GOAL_W := 120.0
-const GOAL_H := 250.0
+const GOAL_W := 150.0
+const GOAL_H := 270.0
 const PLAYER_HALF_H := 65.0
+const WORLD_W := 2600.0
+const ZOOM_MAX := 0.9
+const CAM_MARGIN := 700.0
 
-var W := 1280.0
+var W := WORLD_W
 var H := 720.0
 
+var cam: Camera2D
 var ball: Ball
 var p1: Player
 var p2: Player
@@ -21,13 +25,49 @@ var _hitstop := false
 
 
 func _ready() -> void:
-	var vs := get_viewport_rect().size
-	W = vs.x
-	H = vs.y
 	_build_world()
 	_build_actors()
 	_build_hud()
+	_build_camera()
 	_reset_positions()
+	_update_camera(1.0, true)
+
+
+# --------------------------------------------------------------- camera
+
+func _build_camera() -> void:
+	cam = Camera2D.new()
+	add_child(cam)
+	cam.make_current()
+
+
+func _process(delta: float) -> void:
+	if cam != null:
+		_update_camera(delta, false)
+
+
+func _update_camera(delta: float, snap: bool) -> void:
+	var vs := get_viewport_rect().size
+	var left := minf(ball.global_position.x, minf(p1.global_position.x, p2.global_position.x))
+	var right := maxf(ball.global_position.x, maxf(p1.global_position.x, p2.global_position.x))
+	var zoom_min := vs.x / W
+	var z := clampf(vs.x / (right - left + CAM_MARGIN), zoom_min, ZOOM_MAX)
+	var zoom_target := Vector2(z, z)
+	var k := 1.0 if snap else clampf(delta * 4.0, 0.0, 1.0)
+	cam.zoom = cam.zoom.lerp(zoom_target, k)
+
+	var cz := cam.zoom.x
+	var vw := vs.x / cz
+	var vh := vs.y / cz
+	var tx := (left + right) * 0.5
+	if vw >= W:
+		tx = W * 0.5
+	else:
+		tx = clampf(tx, vw * 0.5, W - vw * 0.5)
+	# Floor sits at about 88% of the screen height; follow the ball when it flies high
+	var base_y := FLOOR_Y - 0.38 * vh
+	var ty := minf(base_y, ball.global_position.y - 120.0 + vh * 0.5)
+	cam.global_position = cam.global_position.lerp(Vector2(tx, ty), k)
 
 
 # ---------------------------------------------------------------- world
@@ -70,9 +110,9 @@ func _make_goal_zone(center: Vector2, side: int) -> void:
 func _draw() -> void:
 	# Sky
 	draw_polygon(
-		PackedVector2Array([Vector2(0, 0), Vector2(W, 0), Vector2(W, FLOOR_Y), Vector2(0, FLOOR_Y)]),
-		PackedColorArray([Color("2b3a67"), Color("2b3a67"), Color("f0a070"), Color("f0a070")]))
-	draw_circle(Vector2(W * 0.72, 190.0), 70.0, Color(1.0, 0.93, 0.7, 0.9))
+		PackedVector2Array([Vector2(0, -1400), Vector2(W, -1400), Vector2(W, FLOOR_Y), Vector2(0, FLOOR_Y)]),
+		PackedColorArray([Color("1d2747"), Color("1d2747"), Color("f0a070"), Color("f0a070")]))
+	draw_circle(Vector2(W * 0.72, 150.0), 90.0, Color(1.0, 0.93, 0.7, 0.9))
 	# Skyline
 	var x := 0.0
 	var i := 0
@@ -83,9 +123,11 @@ func _draw() -> void:
 		x += bw + 6.0
 		i += 1
 	# Rooftop floor
-	draw_rect(Rect2(0, FLOOR_Y, W, H - FLOOR_Y), Color("4a5568"))
+	draw_rect(Rect2(0, FLOOR_Y, W, 1200.0), Color("4a5568"))
 	draw_rect(Rect2(0, FLOOR_Y, W, 8.0), Color("e2e8f0"))
-	draw_line(Vector2(W / 2.0, FLOOR_Y), Vector2(W / 2.0, FLOOR_Y + 60.0), Color(1, 1, 1, 0.5), 3.0)
+	draw_line(Vector2(W / 2.0, FLOOR_Y), Vector2(W / 2.0, FLOOR_Y + 80.0), Color(1, 1, 1, 0.6), 4.0)
+	for mx in range(200, int(W), 200):
+		draw_line(Vector2(mx, FLOOR_Y + 8.0), Vector2(mx, FLOOR_Y + 34.0), Color(1, 1, 1, 0.25), 3.0)
 	# Fence
 	for fx in range(0, int(W), 40):
 		draw_line(Vector2(fx, FLOOR_Y - 90.0), Vector2(fx, FLOOR_Y), Color(0.1, 0.12, 0.2, 0.5), 2.0)
@@ -213,7 +255,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _check_ball(delta: float) -> void:
-	var out := ball.global_position.y > H + 300.0 or ball.global_position.x < -300.0 \
+	var out := ball.global_position.y > FLOOR_Y + 600.0 or ball.global_position.x < -300.0 \
 		or ball.global_position.x > W + 300.0
 	# Ball resting on top of a crossbar for too long
 	var stuck := ball.linear_velocity.length() < 8.0 and ball.global_position.y < FLOOR_Y - 80.0
@@ -256,9 +298,9 @@ func _hit_stop(duration: float) -> void:
 func _shake(strength: float) -> void:
 	var tw := create_tween()
 	for i in 4:
-		tw.tween_property(self, "position",
-			Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * strength, 0.025)
-	tw.tween_property(self, "position", Vector2.ZERO, 0.03)
+		tw.tween_property(cam, "offset",
+			Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * strength * 2.0, 0.025)
+	tw.tween_property(cam, "offset", Vector2.ZERO, 0.03)
 
 
 # ---------------------------------------------------------------- resets
