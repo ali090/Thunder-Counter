@@ -27,6 +27,13 @@ func _ready() -> void:
 	collision_layer = 2          # ball
 	collision_mask = 1 | 4       # world + players
 
+	var tex: Texture2D = load("res://assets/ball.png")
+	var sprite := Sprite2D.new()
+	sprite.texture = tex
+	var s := (R * 2.0 * 1.08) / float(tex.get_width())
+	sprite.scale = Vector2(s, s)
+	add_child(sprite)
+
 
 func _physics_process(_delta: float) -> void:
 	if linear_velocity.length() > MAX_SPEED:
@@ -38,15 +45,6 @@ func _process(_delta: float) -> void:
 
 
 func _draw() -> void:
-	var dark := Color(0.12, 0.12, 0.16)
+	# Glow behind the ball when it is moving fast
 	if linear_velocity.length() > 1000.0:
-		draw_circle(Vector2.ZERO, R + 7.0, Color(1.0, 0.9, 0.3, 0.35))
-	draw_circle(Vector2.ZERO, R, Color.WHITE)
-	var pent := PackedVector2Array()
-	for i in 5:
-		pent.append(Vector2.from_angle(TAU * i / 5.0 - PI / 2.0) * 11.0)
-	draw_colored_polygon(pent, dark)
-	for i in 5:
-		var a := TAU * i / 5.0 - PI / 2.0
-		draw_line(Vector2.from_angle(a) * 11.0, Vector2.from_angle(a) * 24.0, dark, 2.5)
-	draw_arc(Vector2.ZERO, R, 0.0, TAU, 40, dark, 3.0)
+		draw_circle(Vector2.ZERO, R + 8.0, Color(1.0, 0.9, 0.3, 0.35))

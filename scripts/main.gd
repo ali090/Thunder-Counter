@@ -3,8 +3,11 @@ extends Node2D
 const FLOOR_Y := 640.0
 const GOAL_W := 150.0
 const GOAL_H := 270.0
-const PLAYER_HALF_H := 65.0
+const PLAYER_HALF_H := 92.0
 const WORLD_W := 2600.0
+const BG_FLOOR_PX := 520.0     # image row that lines up with the game floor
+const BG_TOP := -270.0
+const BG_BOTTOM := 850.0
 const ZOOM_MAX := 0.9
 const CAM_MARGIN := 700.0
 
@@ -82,6 +85,15 @@ func _box(parent: Node, center: Vector2, size: Vector2) -> void:
 
 
 func _build_world() -> void:
+	var bg := Sprite2D.new()
+	bg.texture = load("res://assets/bg_rooftop.jpeg")
+	bg.centered = false
+	var k := WORLD_W / float(bg.texture.get_width())
+	bg.scale = Vector2(k, k)
+	bg.position = Vector2(0.0, FLOOR_Y - BG_FLOOR_PX * k)
+	bg.z_index = -10
+	add_child(bg)
+
 	var world := StaticBody2D.new()
 	world.collision_layer = 1
 	world.collision_mask = 0
@@ -108,30 +120,13 @@ func _make_goal_zone(center: Vector2, side: int) -> void:
 
 
 func _draw() -> void:
-	# Sky
-	draw_polygon(
-		PackedVector2Array([Vector2(0, -1400), Vector2(W, -1400), Vector2(W, FLOOR_Y), Vector2(0, FLOOR_Y)]),
-		PackedColorArray([Color("1d2747"), Color("1d2747"), Color("f0a070"), Color("f0a070")]))
-	draw_circle(Vector2(W * 0.72, 150.0), 90.0, Color(1.0, 0.93, 0.7, 0.9))
-	# Skyline
-	var x := 0.0
-	var i := 0
-	while x < W:
-		var bw := 70.0 + float((i * 37) % 60)
-		var bh := 120.0 + float((i * 53) % 170)
-		draw_rect(Rect2(x, FLOOR_Y - bh, bw, bh), Color("1d2747"))
-		x += bw + 6.0
-		i += 1
-	# Rooftop floor
-	draw_rect(Rect2(0, FLOOR_Y, W, 1200.0), Color("4a5568"))
-	draw_rect(Rect2(0, FLOOR_Y, W, 8.0), Color("e2e8f0"))
-	draw_line(Vector2(W / 2.0, FLOOR_Y), Vector2(W / 2.0, FLOOR_Y + 80.0), Color(1, 1, 1, 0.6), 4.0)
+	# Fill above and below the background picture
+	draw_rect(Rect2(-200.0, -2400.0, W + 400.0, 2400.0 + BG_TOP), Color("946c7b"))
+	draw_rect(Rect2(-200.0, BG_BOTTOM - 2.0, W + 400.0, 1400.0), Color("756461"))
+	# Centre line and distance marks on the floor
+	draw_line(Vector2(W / 2.0, FLOOR_Y - 6.0), Vector2(W / 2.0, FLOOR_Y + 70.0), Color(1, 1, 1, 0.35), 4.0)
 	for mx in range(200, int(W), 200):
-		draw_line(Vector2(mx, FLOOR_Y + 8.0), Vector2(mx, FLOOR_Y + 34.0), Color(1, 1, 1, 0.25), 3.0)
-	# Fence
-	for fx in range(0, int(W), 40):
-		draw_line(Vector2(fx, FLOOR_Y - 90.0), Vector2(fx, FLOOR_Y), Color(0.1, 0.12, 0.2, 0.5), 2.0)
-	draw_line(Vector2(0, FLOOR_Y - 90.0), Vector2(W, FLOOR_Y - 90.0), Color(0.1, 0.12, 0.2, 0.5), 3.0)
+		draw_line(Vector2(mx, FLOOR_Y + 4.0), Vector2(mx, FLOOR_Y + 24.0), Color(1, 1, 1, 0.18), 3.0)
 	# Goals
 	_draw_goal(0.0, 1.0)
 	_draw_goal(W, -1.0)
@@ -164,9 +159,7 @@ func _build_actors() -> void:
 	# Opponent: passive dummy for now (computer AI comes in phase 2)
 	p2 = Player.new()
 	p2.facing = -1
-	p2.body_color = Color("1c7ed6")
-	p2.accent_color = Color("74c0fc")
-	p2.hair_color = Color("e8e8f0")
+	p2.hue_shift = 0.5
 	add_child(p2)
 	p2.ball = ball
 

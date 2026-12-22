@@ -2,7 +2,7 @@
 
 2D anime-style soccer game for mobile, built with Godot 4.8 (Mobile renderer).
 
-## Phase 1 (current): movement, ball, goals
+## Phase 1 (current): movement, ball, goals, character art
 
 - Left side of the screen: floating stick (move + aim the kick)
 - JUMP: tap = jump, tap again in the air = double jump, hold while falling = light glide
