@@ -7,6 +7,14 @@ var jump_down := false
 var kick_down := false
 var player: Player
 
+# When false the controls are hidden and ignore touches (menus, countdown, end screen)
+var enabled := true:
+	set(v):
+		enabled = v
+		visible = v
+		if not v:
+			_release_all()
+
 const STICK_RADIUS := 120.0
 const JUMP_R := 74.0
 const KICK_R := 92.0
@@ -36,7 +44,20 @@ func _layout() -> void:
 	_jump_center = Vector2(vs.x - 130.0, vs.y - 250.0)
 
 
+func _release_all() -> void:
+	_stick_touch = -1
+	_jump_touch = -1
+	_kick_touch = -1
+	stick_vec = Vector2.ZERO
+	_stick_knob = Vector2.ZERO
+	_stick_center = _stick_home
+	jump_down = false
+	kick_down = false
+
+
 func _input(event: InputEvent) -> void:
+	if not enabled:
+		return
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			_on_down(event.index, event.position)

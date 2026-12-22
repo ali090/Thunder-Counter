@@ -2,15 +2,23 @@
 
 2D anime-style soccer game for mobile, built with Godot 4.8 (Mobile renderer).
 
-## Phase 1 (current): movement, ball, goals, character art
+## Phase 2 (current): match against the computer
 
+- Start screen: pick EASY / NORMAL / HARD, then a 3-2-1-GO countdown
+- 90 second match, score shown at the top, timer turns red in the last 10 seconds
+- Tied at time up = GOLDEN GOAL (first goal wins)
+- End screen with REMATCH and MENU
+
+Controls:
 - Left side of the screen: floating stick (move + aim the kick)
 - JUMP: tap = jump, tap again in the air = double jump, hold while falling = light glide
-- KICK: hold to charge, release to kick in the stick direction
+- KICK: hold to charge, release to kick in the stick direction (full charge = special pose)
 - In the air: stick down + KICK = ground slam
-- The opponent (blue) is a passive dummy for now
 
 Desktop testing: arrows/WASD to move and aim, Space/Z = jump, X/J = kick.
+
+The computer player lives in `scripts/ai_controller.gd`. It gives the same four inputs a human gives.
+Headless self-test (AI vs AI): `godot --headless --fixed-fps 60 --quit-after 14000 -- --autotest=normal`
 
 ## Run
 
@@ -18,8 +26,8 @@ Open the folder in Godot 4.8 and press Play. The game is landscape only.
 
 ## Roadmap
 
-1. Movement and ball feel (this phase)
-2. Computer opponent, 90-second timer, score, golden goal
+1. Movement, ball feel, character art (done)
+2. Computer opponent, 90-second timer, score, golden goal (done)
 3. Special shot and counter
 4. Wind stadium
 5. Anime art and effects

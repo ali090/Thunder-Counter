@@ -10,6 +10,9 @@ const BG_TOP := -270.0
 const BG_BOTTOM := 850.0
 const ZOOM_MAX := 0.9
 const CAM_MARGIN := 700.0
+const MATCH_SECONDS := 90.0
+
+enum State { MENU, COUNTDOWN, PLAY, GOAL, ENDED }
 
 var W := WORLD_W
 var H := 720.0
@@ -21,19 +24,43 @@ var p2: Player
 var controls: TouchControls
 var score := [0, 0]
 var score_label: Label
+var timer_label: Label
 var msg_label: Label
-var goal_lock := false
+var menu_root: Control
+var end_root: Control
+var end_title: Label
+var end_sub: Label
+
+var state := State.MENU
+var level := "normal"
+var time_left := MATCH_SECONDS
+var golden := false
+var ai1: AIController      # only used by --autotest
+var ai2: AIController
+var autotest := false
+var _log_t := 0.0
 var _stuck_time := 0.0
 var _hitstop := false
 
 
 func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--autotest"):
+			autotest = true
+			var parts := a.split("=")
+			if parts.size() > 1:
+				level = parts[1]
 	_build_world()
 	_build_actors()
 	_build_hud()
 	_build_camera()
 	_reset_positions()
 	_update_camera(1.0, true)
+	ball.freeze = true
+	if autotest:
+		_start_match(level)
+	else:
+		_show_menu()
 
 
 # --------------------------------------------------------------- camera
@@ -47,6 +74,7 @@ func _build_camera() -> void:
 func _process(delta: float) -> void:
 	if cam != null:
 		_update_camera(delta, false)
+	_process_hud()
 
 
 func _update_camera(delta: float, snap: bool) -> void:
@@ -156,7 +184,7 @@ func _build_actors() -> void:
 	p1.ball = ball
 	p1.ball_kicked.connect(_on_ball_kicked)
 
-	# Opponent: passive dummy for now (computer AI comes in phase 2)
+	# Opponent (driven by AIController)
 	p2 = Player.new()
 	p2.facing = -1
 	p2.hue_shift = 0.5
@@ -194,12 +222,80 @@ func _build_hud() -> void:
 	layer.add_child(msg_label)
 	msg_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	var title := Label.new()
-	title.text = "Thunder Counter - Phase 1"
-	title.add_theme_font_size_override("font_size", 20)
-	title.modulate = Color(1, 1, 1, 0.6)
-	layer.add_child(title)
-	title.position = Vector2(16.0, 10.0)
+	timer_label = Label.new()
+	timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	timer_label.add_theme_font_size_override("font_size", 46)
+	timer_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	timer_label.add_theme_constant_override("outline_size", 6)
+	layer.add_child(timer_label)
+	timer_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	timer_label.offset_top = 86.0
+
+	_build_menu(layer)
+	_build_end_screen(layer)
+
+
+func _make_overlay(layer: CanvasLayer) -> Control:
+	var root := Control.new()
+	layer.add_child(root)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var shade := ColorRect.new()
+	shade.color = Color(0.05, 0.07, 0.15, 0.75)
+	root.add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return root
+
+
+func _make_button(text: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(320.0, 84.0)
+	b.add_theme_font_size_override("font_size", 40)
+	b.pressed.connect(cb)
+	return b
+
+
+func _make_label(text: String, size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_outline_color", Color("1d2747"))
+	l.add_theme_constant_override("outline_size", 10)
+	return l
+
+
+func _build_menu(layer: CanvasLayer) -> void:
+	menu_root = _make_overlay(layer)
+	var center := CenterContainer.new()
+	menu_root.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	center.add_child(vb)
+	vb.add_child(_make_label("THUNDER COUNTER", 84, Color("ffd23d")))
+	vb.add_child(_make_label("Choose difficulty", 36, Color.WHITE))
+	for lv in ["easy", "normal", "hard"]:
+		vb.add_child(_make_button(lv.to_upper(), _start_match.bind(lv)))
+	menu_root.visible = false
+
+
+func _build_end_screen(layer: CanvasLayer) -> void:
+	end_root = _make_overlay(layer)
+	var center := CenterContainer.new()
+	end_root.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	center.add_child(vb)
+	end_title = _make_label("", 110, Color("ffd23d"))
+	end_sub = _make_label("", 48, Color.WHITE)
+	vb.add_child(end_title)
+	vb.add_child(end_sub)
+	vb.add_child(_make_button("REMATCH", func(): _start_match(level)))
+	vb.add_child(_make_button("MENU", _show_menu))
+	end_root.visible = false
 
 
 func _update_score() -> void:
@@ -238,13 +334,47 @@ func _gather_input() -> Dictionary:
 
 
 func _physics_process(delta: float) -> void:
-	if goal_lock:
-		p1.set_inputs(0.0, Vector2.ZERO, false, false)
+	if state == State.PLAY:
+		if autotest:
+			ai1.update(delta)
+			p1.set_inputs(ai1.move_x, ai1.aim, ai1.jump, ai1.kick)
+		else:
+			var inp := _gather_input()
+			p1.set_inputs(inp["move"], inp["aim"], inp["jump"], inp["kick"])
+		ai2.update(delta)
+		p2.set_inputs(ai2.move_x, ai2.aim, ai2.jump, ai2.kick)
+		_check_ball(delta)
+		_tick_clock(delta)
 	else:
-		var inp := _gather_input()
-		p1.set_inputs(inp["move"], inp["aim"], inp["jump"], inp["kick"])
-	p2.set_inputs(0.0, Vector2.ZERO, false, false)
-	_check_ball(delta)
+		p1.set_inputs(0.0, Vector2.ZERO, false, false)
+		p2.set_inputs(0.0, Vector2.ZERO, false, false)
+		if state == State.GOAL:
+			_check_ball(delta)
+	if autotest:
+		_autotest_log(delta)
+
+
+func _tick_clock(delta: float) -> void:
+	if golden:
+		return
+	time_left = maxf(0.0, time_left - delta)
+	if time_left <= 0.0:
+		if score[0] == score[1]:
+			golden = true
+			_flash_message("GOLDEN GOAL!", 1.6)
+		else:
+			_end_match()
+
+
+func _process_hud() -> void:
+	if golden:
+		timer_label.text = "GOLDEN GOAL"
+		timer_label.add_theme_color_override("font_color", Color("ffd23d"))
+	else:
+		timer_label.text = str(ceili(time_left))
+		var low := time_left <= 10.0 and state != State.MENU
+		timer_label.add_theme_color_override("font_color", Color("ff5a4d") if low else Color.WHITE)
+	timer_label.visible = state == State.PLAY or state == State.GOAL or state == State.COUNTDOWN
 
 
 func _check_ball(delta: float) -> void:
@@ -260,18 +390,125 @@ func _check_ball(delta: float) -> void:
 # ---------------------------------------------------------------- events
 
 func _on_goal(body: Node2D, side: int) -> void:
-	if goal_lock or body != ball:
+	if state != State.PLAY or body != ball:
 		return
-	goal_lock = true
+	state = State.GOAL
 	var scorer := 1 if side == 0 else 0
 	score[scorer] += 1
 	_update_score()
 	msg_label.text = "GOAL!"
 	msg_label.visible = true
+	if autotest:
+		print("GOAL for player %d at t=%.1f  score %s" % [scorer + 1, MATCH_SECONDS - time_left, str(score)])
 	await get_tree().create_timer(1.6).timeout
 	msg_label.visible = false
+	if state != State.GOAL:
+		return
+	if golden:
+		_end_match()
+	else:
+		_reset_positions()
+		state = State.PLAY
+
+
+func _flash_message(text: String, seconds: float) -> void:
+	msg_label.text = text
+	msg_label.visible = true
+	await get_tree().create_timer(seconds).timeout
+	if state == State.PLAY or state == State.GOAL:
+		msg_label.visible = false
+
+
+# ------------------------------------------------------------ match flow
+
+func _show_menu() -> void:
+	state = State.MENU
+	end_root.visible = false
+	menu_root.visible = true
+	controls.enabled = false
+	msg_label.visible = false
+	score = [0, 0]
+	_update_score()
+	golden = false
+	time_left = MATCH_SECONDS
 	_reset_positions()
-	goal_lock = false
+	ball.freeze = true
+
+
+func _start_match(lv: String) -> void:
+	level = lv
+	menu_root.visible = false
+	end_root.visible = false
+	score = [0, 0]
+	_update_score()
+	golden = false
+	time_left = MATCH_SECONDS
+	Engine.time_scale = 1.0
+	_hitstop = false
+
+	ai2 = AIController.new()
+	ai2.me = p2
+	ai2.opp = p1
+	ai2.ball = ball
+	ai2.dir = -1
+	ai2.world_w = W
+	ai2.floor_y = FLOOR_Y
+	ai2.enemy_goal_x = GOAL_W * 0.5
+	ai2.configure(lv)
+	if autotest:
+		ai1 = AIController.new()
+		ai1.me = p1
+		ai1.opp = p2
+		ai1.ball = ball
+		ai1.dir = 1
+		ai1.world_w = W
+		ai1.floor_y = FLOOR_Y
+		ai1.enemy_goal_x = W - GOAL_W * 0.5
+		ai1.configure("normal")
+	_countdown()
+
+
+func _countdown() -> void:
+	state = State.COUNTDOWN
+	controls.enabled = true
+	_reset_positions()
+	ball.freeze = true
+	for t in ["3", "2", "1", "GO!"]:
+		msg_label.text = t
+		msg_label.visible = true
+		await get_tree().create_timer(0.35 if autotest else 0.7).timeout
+		if state != State.COUNTDOWN:
+			return
+	msg_label.visible = false
+	ball.freeze = false
+	ai2.reset()
+	if ai1 != null:
+		ai1.reset()
+	state = State.PLAY
+
+
+func _end_match() -> void:
+	state = State.ENDED
+	controls.enabled = false
+	msg_label.visible = false
+	var won: bool = score[0] > score[1]
+	end_title.text = "YOU WIN!" if won else "YOU LOSE"
+	end_title.add_theme_color_override("font_color", Color("ffd23d") if won else Color("ff6b5d"))
+	end_sub.text = "%d - %d   (%s)" % [score[0], score[1], level.to_upper()]
+	end_root.visible = true
+	if autotest:
+		print("MATCH END score %s golden=%s" % [str(score), str(golden)])
+		get_tree().quit()
+
+
+func _autotest_log(delta: float) -> void:
+	_log_t += delta
+	if _log_t >= 5.0:
+		_log_t = 0.0
+		print("state=%d t=%.0f ball=(%.0f,%.0f) p1=(%.0f,%.0f) p2=(%.0f,%.0f) score=%s" % [
+			state, time_left, ball.global_position.x, ball.global_position.y,
+			p1.global_position.x, p1.global_position.y,
+			p2.global_position.x, p2.global_position.y, str(score)])
 
 
 func _on_ball_kicked(ratio: float) -> void:
@@ -301,6 +538,7 @@ func _shake(strength: float) -> void:
 func _reset_ball() -> void:
 	_stuck_time = 0.0
 	var pos := Vector2(W / 2.0, 300.0)
+	ball.global_position = pos
 	PhysicsServer2D.body_set_state(ball.get_rid(), PhysicsServer2D.BODY_STATE_TRANSFORM,
 		Transform2D(0.0, pos))
 	ball.linear_velocity = Vector2.ZERO
@@ -310,8 +548,8 @@ func _reset_ball() -> void:
 func _reset_positions() -> void:
 	_reset_ball()
 	p1.global_position = Vector2(W * 0.25, FLOOR_Y - PLAYER_HALF_H)
-	p1.velocity = Vector2.ZERO
+	p1.reset_state()
 	p1.facing = 1
 	p2.global_position = Vector2(W * 0.75, FLOOR_Y - PLAYER_HALF_H)
-	p2.velocity = Vector2.ZERO
+	p2.reset_state()
 	p2.facing = -1

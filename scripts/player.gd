@@ -125,6 +125,18 @@ func set_inputs(m: float, a: Vector2, j: bool, k: bool) -> void:
 	kick_held = k
 
 
+func reset_state() -> void:
+	velocity = Vector2.ZERO
+	charge = 0.0
+	kick_timer = 0.0
+	_kick_pose_t = 0.0
+	_prev_kick = false
+	_prev_jump = false
+	jumps_left = MAX_JUMPS
+	slamming = false
+	_sq = 0.0
+
+
 func show_pose(pose_name: String, seconds: float) -> void:
 	_pose_override = pose_name
 	_pose_time = seconds
