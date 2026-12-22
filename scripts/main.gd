@@ -1,15 +1,13 @@
 extends Node2D
 
 const FLOOR_Y := 640.0
-const GOAL_W := 150.0
-const GOAL_H := 270.0
-const PLAYER_HALF_H := 92.0
-const WORLD_W := 2600.0
+const GOAL_W := 170.0
+const GOAL_H := 330.0
+const PLAYER_HALF_H := 112.0
+const WORLD_W := 2800.0
 const BG_FLOOR_PX := 520.0     # image row that lines up with the game floor
-const BG_TOP := -270.0
-const BG_BOTTOM := 850.0
-const ZOOM_MAX := 0.9
-const CAM_MARGIN := 700.0
+const ZOOM_MAX := 1.0
+const CAM_MARGIN := 560.0
 const MATCH_SECONDS := 90.0
 
 enum State { MENU, COUNTDOWN, PLAY, GOAL, ENDED }
@@ -18,6 +16,10 @@ var W := WORLD_W
 var H := 720.0
 
 var cam: Camera2D
+var fx: Fx
+var bg_top := 0.0
+var bg_bottom := 0.0
+var _punch := 0.0
 var ball: Ball
 var p1: Player
 var p2: Player
@@ -83,7 +85,8 @@ func _update_camera(delta: float, snap: bool) -> void:
 	var right := maxf(ball.global_position.x, maxf(p1.global_position.x, p2.global_position.x))
 	var zoom_min := vs.x / W
 	var z := clampf(vs.x / (right - left + CAM_MARGIN), zoom_min, ZOOM_MAX)
-	var zoom_target := Vector2(z, z)
+	var zoom_target := Vector2(z + _punch, z + _punch)
+	_punch = move_toward(_punch, 0.0, delta * 0.35)
 	var k := 1.0 if snap else clampf(delta * 4.0, 0.0, 1.0)
 	cam.zoom = cam.zoom.lerp(zoom_target, k)
 
@@ -121,6 +124,8 @@ func _build_world() -> void:
 	bg.position = Vector2(0.0, FLOOR_Y - BG_FLOOR_PX * k)
 	bg.z_index = -10
 	add_child(bg)
+	bg_top = bg.position.y
+	bg_bottom = bg.position.y + bg.texture.get_height() * k
 
 	var world := StaticBody2D.new()
 	world.collision_layer = 1
@@ -149,8 +154,8 @@ func _make_goal_zone(center: Vector2, side: int) -> void:
 
 func _draw() -> void:
 	# Fill above and below the background picture
-	draw_rect(Rect2(-200.0, -2400.0, W + 400.0, 2400.0 + BG_TOP), Color("946c7b"))
-	draw_rect(Rect2(-200.0, BG_BOTTOM - 2.0, W + 400.0, 1400.0), Color("756461"))
+	draw_rect(Rect2(-200.0, -2400.0, W + 400.0, 2400.0 + bg_top), Color("946c7b"))
+	draw_rect(Rect2(-200.0, bg_bottom - 2.0, W + 400.0, 1400.0), Color("756461"))
 	# Centre line and distance marks on the floor
 	draw_line(Vector2(W / 2.0, FLOOR_Y - 6.0), Vector2(W / 2.0, FLOOR_Y + 70.0), Color(1, 1, 1, 0.35), 4.0)
 	for mx in range(200, int(W), 200):
@@ -176,10 +181,15 @@ func _draw_goal(edge_x: float, dir: float) -> void:
 
 func _build_actors() -> void:
 	ball = Ball.new()
+	ball.floor_y = FLOOR_Y
 	add_child(ball)
+	fx = Fx.new()
+	add_child(fx)
 
 	p1 = Player.new()
 	p1.facing = 1
+	p1.floor_y = FLOOR_Y
+	p1.fx = fx
 	add_child(p1)
 	p1.ball = ball
 	p1.ball_kicked.connect(_on_ball_kicked)
@@ -188,6 +198,10 @@ func _build_actors() -> void:
 	p2 = Player.new()
 	p2.facing = -1
 	p2.hue_shift = 0.5
+	p2.aura_color = Color(0.6, 0.85, 1.0)
+	p2.floor_y = FLOOR_Y
+	p2.fx = fx
+	p2.ball_kicked.connect(_on_ball_kicked)
 	add_child(p2)
 	p2.ball = ball
 
@@ -398,6 +412,13 @@ func _on_goal(body: Node2D, side: int) -> void:
 	_update_score()
 	msg_label.text = "GOAL!"
 	msg_label.visible = true
+	var winner: Player = p1 if scorer == 0 else p2
+	var loser: Player = p2 if scorer == 0 else p1
+	winner.show_pose("win", 1.5)
+	loser.show_pose("hurt", 1.5)
+	fx.burst(ball.global_position, Color(1.0, 0.9, 0.35), 1.6)
+	_punch = 0.12
+	_slowmo(0.3, 0.55)
 	if autotest:
 		print("GOAL for player %d at t=%.1f  score %s" % [scorer + 1, MATCH_SECONDS - time_left, str(score)])
 	await get_tree().create_timer(1.6).timeout
@@ -409,6 +430,16 @@ func _on_goal(body: Node2D, side: int) -> void:
 	else:
 		_reset_positions()
 		state = State.PLAY
+
+
+func _slowmo(scale: float, seconds: float) -> void:
+	if _hitstop:
+		return
+	_hitstop = true
+	Engine.time_scale = scale
+	await get_tree().create_timer(seconds, true, false, true).timeout
+	Engine.time_scale = 1.0
+	_hitstop = false
 
 
 func _flash_message(text: String, seconds: float) -> void:
@@ -512,9 +543,13 @@ func _autotest_log(delta: float) -> void:
 
 
 func _on_ball_kicked(ratio: float) -> void:
-	_shake(3.0 + ratio * 7.0)
-	if ratio > 0.5 and not _hitstop:
-		_hit_stop(0.04 + ratio * 0.05)
+	_shake(3.0 + ratio * 8.0)
+	var special := ratio >= 0.85
+	var col := Color(0.75, 0.95, 1.0) if special else Color(1.0, 0.9, 0.35)
+	fx.burst(ball.global_position, col, 0.5 + ratio * (1.1 if special else 0.7))
+	_punch = 0.02 + ratio * 0.05
+	if ratio > 0.4 and not _hitstop:
+		_hit_stop(0.04 + ratio * 0.07)
 
 
 func _hit_stop(duration: float) -> void:
@@ -539,6 +574,7 @@ func _reset_ball() -> void:
 	_stuck_time = 0.0
 	var pos := Vector2(W / 2.0, 300.0)
 	ball.global_position = pos
+	ball.clear_trail()
 	PhysicsServer2D.body_set_state(ball.get_rid(), PhysicsServer2D.BODY_STATE_TRANSFORM,
 		Transform2D(0.0, pos))
 	ball.linear_velocity = Vector2.ZERO
@@ -547,9 +583,9 @@ func _reset_ball() -> void:
 
 func _reset_positions() -> void:
 	_reset_ball()
-	p1.global_position = Vector2(W * 0.25, FLOOR_Y - PLAYER_HALF_H)
+	p1.global_position = Vector2(W * 0.33, FLOOR_Y - PLAYER_HALF_H)
 	p1.reset_state()
 	p1.facing = 1
-	p2.global_position = Vector2(W * 0.75, FLOOR_Y - PLAYER_HALF_H)
+	p2.global_position = Vector2(W * 0.67, FLOOR_Y - PLAYER_HALF_H)
 	p2.reset_state()
 	p2.facing = -1

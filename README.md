@@ -15,6 +15,8 @@ Controls:
 - KICK: hold to charge, release to kick in the stick direction (full charge = special pose)
 - In the air: stick down + KICK = ground slam
 
+Animation: pose frames + cross-fade, run bob and lean, squash and stretch, kick lunge and swoosh, charge aura and lightning, afterimages, dust, impact bursts, ball trail, floor shadows, goal celebration poses with slow motion.
+
 Desktop testing: arrows/WASD to move and aim, Space/Z = jump, X/J = kick.
 
 The computer player lives in `scripts/ai_controller.gd`. It gives the same four inputs a human gives.

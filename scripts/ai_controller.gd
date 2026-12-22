@@ -181,7 +181,7 @@ func _act(delta: float) -> void:
 	jump = _jump_t > 0.0
 
 	# Kick: hold to charge while the ball approaches, release when it is at the foot
-	var foot := mp + Vector2(dir * 60.0, 40.0)
+	var foot := mp + Vector2(dir * Player.FOOT_OFFSET.x, Player.FOOT_OFFSET.y)
 	var dist := foot.distance_to(bp)
 	var in_front := rel > -20.0 and rel < 520.0 and absf(bp.y - mp.y) < 420.0
 	if in_front:
@@ -189,7 +189,7 @@ func _act(delta: float) -> void:
 			_charging = true
 			_want_charge = _rng.randf_range(charge_min, charge_max)
 		kick = true
-		if me.charge >= _want_charge and dist < 135.0:
+		if me.charge >= _want_charge and dist < Player.KICK_REACH * 1.1:
 			kick = false                 # releasing the button = the kick
 			aim = _kick_aim(bp)
 			_charging = false
