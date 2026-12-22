@@ -22,7 +22,9 @@ const HALF_HEIGHT := 110.0
 
 # Art: every frame shares one canvas. The anchor is the point between the feet
 # (in texture pixels); FIGURE_PX is the standing figure height in texture pixels.
-const POSES := ["idle", "run1", "run2", "jump", "fall", "kick", "kick_windup", "special", "hurt", "win"]
+const POSES := ["idle", "run1", "run2", "run3", "run4", "run5", "land", "jump", "fall", "kick", "kick_windup", "special", "hurt", "win"]
+const RUN_CYCLE := ["run1", "run4", "run3", "run2", "run5"]   # contact, passing, flight, contact, passing
+const RUN_FPS := 14.0
 const SPRITE_ANCHOR := Vector2(212.25, 525.0)
 const FIGURE_PX := 514.0
 const FIGURE_HEIGHT := 250.0
@@ -91,6 +93,7 @@ var _overlay: Node2D
 var _cur_pose := ""
 var _run_t := 0.0
 var _run_idx := 0
+var _land_t := 0.0
 var _kick_pose_t := 0.0
 var _special_shot := false
 var _pose_override := ""
@@ -291,8 +294,10 @@ func _pick_pose() -> String:
 		return "kick_windup"
 	if not is_on_floor():
 		return "jump" if velocity.y < 0.0 else "fall"
+	if _land_t > 0.0 and absf(velocity.x) < 260.0:
+		return "land"
 	if absf(velocity.x) > 40.0:
-		return "run1" if _run_idx % 2 == 0 else "run2"
+		return RUN_CYCLE[_run_idx % RUN_CYCLE.size()]
 	return "idle"
 
 
@@ -318,13 +323,15 @@ func _process(delta: float) -> void:
 	# Run cycle: the step index advances with speed; every step puffs a little dust
 	if on_floor and speed_ratio > 0.08:
 		var before := int(_run_t)
-		_run_t += delta * speed_ratio * 10.0
+		_run_t += delta * speed_ratio * RUN_FPS
 		if int(_run_t) != before:
 			_run_idx += 1
-			if fx != null and speed_ratio > 0.5:
+			var step_pose: String = RUN_CYCLE[_run_idx % RUN_CYCLE.size()]
+			if fx != null and speed_ratio > 0.5 and (step_pose == "run1" or step_pose == "run2"):
 				fx.dust(feet_position(), float(facing), 2, 0.7)
 	_pose_time = maxf(0.0, _pose_time - delta)
 	_kick_pose_t = maxf(0.0, _kick_pose_t - delta)
+	_land_t = maxf(0.0, _land_t - delta)
 
 	# Pose change: keep the previous frame for a very short cross-fade
 	var pose := _pick_pose()
@@ -342,6 +349,7 @@ func _process(delta: float) -> void:
 	if on_floor and not _was_on_floor:
 		var hard := clampf(_fall_speed / 900.0, 0.3, 1.4)
 		_sq = 0.12 + 0.12 * hard
+		_land_t = 0.10 + 0.06 * hard
 		if fx != null:
 			fx.dust(feet_position(), float(facing), int(4 + 5 * hard), 0.8 + hard * 0.6)
 	_was_on_floor = on_floor
@@ -350,7 +358,7 @@ func _process(delta: float) -> void:
 	# Body motion on top of the frames: run bob, lean, wind-up, kick lunge, breathing
 	var bob := 0.0
 	if on_floor and pose.begins_with("run"):
-		bob = -absf(sin(_run_t * PI)) * 12.0
+		bob = -absf(sin(_run_t * PI / 2.5)) * 12.0
 	var lean := clampf(velocity.x / SPEED, -1.0, 1.0) * 0.12
 	if pose == "kick_windup":
 		lean -= float(facing) * 0.14 * (charge / CHARGE_TIME)
