@@ -9,6 +9,7 @@ const BG_FLOOR_PX := 520.0     # image row that lines up with the game floor
 const ZOOM_MAX := 1.0
 const CAM_MARGIN := 560.0
 const MATCH_SECONDS := 90.0
+const USE_3D := true          # false = the original flat 2D look
 
 enum State { MENU, COUNTDOWN, PLAY, GOAL, ENDED }
 
@@ -37,6 +38,7 @@ var state := State.MENU
 var level := "normal"
 var time_left := MATCH_SECONDS
 var golden := false
+var view3d: View3D
 var ai1: AIController      # only used by --autotest
 var ai2: AIController
 var autotest := false
@@ -56,6 +58,12 @@ func _ready() -> void:
 	_build_actors()
 	_build_hud()
 	_build_camera()
+	if "--shots" in OS.get_cmdline_user_args():
+		_shots()
+	if USE_3D:
+		view3d = View3D.new()
+		add_child(view3d)
+		view3d.setup(self)
 	_reset_positions()
 	_update_camera(1.0, true)
 	ball.freeze = true
@@ -116,6 +124,12 @@ func _box(parent: Node, center: Vector2, size: Vector2) -> void:
 
 
 func _build_world() -> void:
+	if not USE_3D:
+		_build_background()
+	_build_collision()
+
+
+func _build_background() -> void:
 	var bg := Sprite2D.new()
 	bg.texture = load("res://assets/bg_rooftop.jpeg")
 	bg.centered = false
@@ -127,6 +141,8 @@ func _build_world() -> void:
 	bg_top = bg.position.y
 	bg_bottom = bg.position.y + bg.texture.get_height() * k
 
+
+func _build_collision() -> void:
 	var world := StaticBody2D.new()
 	world.collision_layer = 1
 	world.collision_mask = 0
@@ -153,6 +169,8 @@ func _make_goal_zone(center: Vector2, side: int) -> void:
 
 
 func _draw() -> void:
+	if USE_3D:
+		return
 	# Fill above and below the background picture
 	draw_rect(Rect2(-200.0, -2400.0, W + 400.0, 2400.0 + bg_top), Color("946c7b"))
 	draw_rect(Rect2(-200.0, bg_bottom - 2.0, W + 400.0, 1400.0), Color("756461"))

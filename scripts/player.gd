@@ -104,6 +104,7 @@ var _fall_speed := 0.0
 var _ghost_t := 0.0
 var _xfade_t := 0.0
 var _flash := 0.0
+var visuals_3d := false      # true: the 3D view draws the character, hide the 2D sprites
 
 
 func _ready() -> void:
@@ -302,6 +303,8 @@ func _pick_pose() -> String:
 
 
 func _spawn_ghost(col: Color) -> void:
+	if visuals_3d:
+		return
 	var g := Sprite2D.new()
 	g.top_level = true
 	g.centered = false
@@ -342,6 +345,8 @@ func _process(delta: float) -> void:
 		_sprite.texture = _tex[pose]
 	_xfade_t = maxf(0.0, _xfade_t - delta)
 	_set_tint(_xfade, Color(1, 1, 1, (_xfade_t / 0.09) * 0.55 if _xfade_t > 0.0 else 0.0))
+	_sprite.visible = not visuals_3d
+	_xfade.visible = not visuals_3d
 	_sprite.scale = Vector2(SPRITE_SCALE * facing, SPRITE_SCALE)
 	_xfade.scale = _sprite.scale
 

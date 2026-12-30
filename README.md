@@ -41,3 +41,10 @@ Open the folder in Godot 4.8 and press Play. The game is landscape only.
 3. Special shot and counter
 4. Wind stadium
 5. Anime art and effects
+
+## 2.5D view (experimental)
+`USE_3D := true` in `scripts/main.gd` switches on the 3D view (`scripts/view3d.gd`): a 3D stadium
+(`models/stadium.glb`) and 3D characters (Nagi test model + Mixamo clips from `anim/`, retargeted by
+`scripts/retarget.gd`). Physics, AI and controls stay 2D; an orthographic camera mirrors the 2D camera.
+Set it to `false` for the original flat look. Meshy exports use `KHR_mesh_quantization`, which Godot
+cannot import: convert them with `python3 tools/dequant.py in.glb out.glb` (converted copies are in `models/`).
