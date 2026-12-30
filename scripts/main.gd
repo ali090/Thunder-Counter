@@ -58,8 +58,6 @@ func _ready() -> void:
 	_build_actors()
 	_build_hud()
 	_build_camera()
-	if "--shots" in OS.get_cmdline_user_args():
-		_shots()
 	if USE_3D:
 		view3d = View3D.new()
 		add_child(view3d)

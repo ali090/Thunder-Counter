@@ -25,10 +25,7 @@ func sync() -> Dictionary:
 
 	progress.emit("Checking GitHub...")
 	var sha := await _get_latest_sha()
-	if sha == "":
-		result["message"] = "Could not reach GitHub. Check the internet connection and try again."
-		return result
-	if sha == str(state.get("sha", "")):
+	if sha != "" and sha == str(state.get("sha", "")):
 		result["ok"] = true
 		result["message"] = "Already up to date."
 		return result
@@ -37,6 +34,8 @@ func sync() -> Dictionary:
 	var err := await _download_zip()
 	if err != "":
 		result["message"] = err
+		if sha == "":
+			result["message"] += "\n(Version check: %s)" % _last_error
 		return result
 
 	progress.emit("Updating files...")
@@ -105,6 +104,13 @@ func _is_skipped(rel: String) -> bool:
 		or rel.begins_with("addons/github_sync/")
 
 
+var _last_error := ""
+
+
+func _describe(res: Array) -> String:
+	return "result=%s http=%s" % [str(res[0]), str(res[1])]
+
+
 func _get_latest_sha() -> String:
 	var http := HTTPRequest.new()
 	add_child(http)
@@ -115,6 +121,7 @@ func _get_latest_sha() -> String:
 	var res: Array = await http.request_completed
 	http.queue_free()
 	if res[0] != HTTPRequest.RESULT_SUCCESS or res[1] != 200:
+		_last_error = _describe(res)
 		return ""
 	return (res[3] as PackedByteArray).get_string_from_utf8().strip_edges()
 
@@ -130,7 +137,7 @@ func _download_zip() -> String:
 	var res: Array = await http.request_completed
 	http.queue_free()
 	if res[0] != HTTPRequest.RESULT_SUCCESS or res[1] != 200:
-		return "Download failed (HTTP %s)." % str(res[1])
+		return "Could not download from GitHub (%s). Check the internet connection and try again." % _describe(res)
 	return ""
 
 
