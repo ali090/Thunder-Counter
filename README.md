@@ -22,6 +22,14 @@ Desktop testing: arrows/WASD to move and aim, Space/Z = jump, X/J = kick.
 The computer player lives in `scripts/ai_controller.gd`. It gives the same four inputs a human gives.
 Headless self-test (AI vs AI): `godot --headless --fixed-fps 60 --quit-after 14000 -- --autotest=normal`
 
+## Updating the project from GitHub (inside Godot)
+
+The `GitHub Sync` plugin (addons/github_sync) is enabled in this project. In the editor press the **Sync** button
+in the top bar (or Project > Tools > Sync from GitHub). It checks the latest commit on `main`, downloads the
+repository and adds, updates and removes files in the project. Press it after every update from Claude.
+It does not touch the plugin itself, so updating the plugin needs a manual ZIP once.
+If `project.godot` changed, close and reopen the project.
+
 ## Run
 
 Open the folder in Godot 4.8 and press Play. The game is landscape only.

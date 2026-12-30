@@ -22,6 +22,10 @@ window/stretch/mode="canvas_items"
 window/stretch/aspect="keep_height"
 window/handheld/orientation=6
 
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/github_sync/plugin.cfg")
+
 [input_devices]
 
 pointing/emulate_touch_from_mouse=true
